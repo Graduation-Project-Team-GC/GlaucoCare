@@ -34,8 +34,9 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.lock
 
-      - name: Install the exact versions that were tested
-        run: pip install -r requirements.lock
+      # Wheels only, and each file must match the SHA-256 recorded in requirements.lock.
+      - name: Install the exact files that were tested
+        run: pip install --only-binary :all: --require-hashes -r requirements.lock
 
       - name: Lint
         run: ruff check .

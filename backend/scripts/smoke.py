@@ -17,8 +17,17 @@ import sys
 import httpx
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-port = sys.argv[1] if len(sys.argv) > 1 else "8000"
-c = httpx.Client(base_url=f"http://127.0.0.1:{port}/api/v1", timeout=20)
+def local_port() -> int:
+    """The port of the development server on this machine. A number and nothing else, so the
+    address this script calls cannot be pointed at another host."""
+    text = sys.argv[1] if len(sys.argv) > 1 else "8000"
+    if not text.isdecimal() or not 1 <= int(text) <= 65535:
+        raise SystemExit("the port must be a number between 1 and 65535")
+    port = int(text)
+    return port
+
+
+c = httpx.Client(base_url=f"http://127.0.0.1:{local_port()}/api/v1", timeout=20)
 creds = {}
 for line in open(os.path.join(ROOT, "data", "dev_credentials.txt"), encoding="utf-8"):
     m = re.match(r"(\w+): (\S+)  password: (\S+)", line)

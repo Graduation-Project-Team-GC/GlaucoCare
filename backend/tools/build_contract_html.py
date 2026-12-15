@@ -35,13 +35,17 @@ def inject(node):
 inject(spec)
 data = json.dumps(spec, ensure_ascii=False).replace("</", "<\\/")
 VER = "5.17.14"
+# Fingerprints of the two Swagger UI files of exactly this version (sha384, the same on unpkg and jsDelivr).
+# The browser refuses a file that does not match. Change them together with VER.
+CSS_SRI = "sha384-wxLW6kwyHktdDGr6Pv1zgm/VGJh99lfUbzSn6HNHBENZlCN7W602k9VkGdxuFvPn"
+JS_SRI = "sha384-wmyclcVGX/WhUkdkATwhaK1X1JtiNrr2EoYJ+diV3vj4v6OC5yCeSu+yW13SYJep"
 html = f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GlaucoCare API contract {spec['info']['version']}</title>
-<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@{VER}/swagger-ui.css">
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@{VER}/swagger-ui.css" integrity="{CSS_SRI}" crossorigin="anonymous">
 <style>
   body {{ margin: 0; background: #fafafa; }}
   .note {{ font: 14px/1.5 system-ui, sans-serif; background: #fff8e1; border-bottom: 1px solid #e6d9a8;
@@ -56,7 +60,7 @@ and the six assumptions that still need the team's answer.</div>
 <div id="ui"><div id="fallback">The viewer could not load (it needs internet).
 Open <code>openapi.yaml</code> and <code>API_CONTRACT.md</code> instead.</div></div>
 <script id="spec" type="application/json">{data}</script>
-<script src="https://unpkg.com/swagger-ui-dist@{VER}/swagger-ui-bundle.js"></script>
+<script src="https://unpkg.com/swagger-ui-dist@{VER}/swagger-ui-bundle.js" integrity="{JS_SRI}" crossorigin="anonymous"></script>
 <script>
   if (window.SwaggerUIBundle) {{
     SwaggerUIBundle({{

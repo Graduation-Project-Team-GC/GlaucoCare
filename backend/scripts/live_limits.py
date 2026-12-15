@@ -14,7 +14,17 @@ import time
 import httpx
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-B = f"http://127.0.0.1:{sys.argv[1] if len(sys.argv) > 1 else '8000'}/api/v1"
+def local_port() -> int:
+    """The port of the development server on this machine. A number and nothing else, so the
+    address this script calls cannot be pointed at another host."""
+    text = sys.argv[1] if len(sys.argv) > 1 else "8000"
+    if not text.isdecimal() or not 1 <= int(text) <= 65535:
+        raise SystemExit("the port must be a number between 1 and 65535")
+    port = int(text)
+    return port
+
+
+B = f"http://127.0.0.1:{local_port()}/api/v1"
 UPLOAD = B + "/patients/00000000-0000-4000-8000-000000000000/scans"
 failed = []
 

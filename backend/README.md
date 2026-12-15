@@ -12,7 +12,7 @@ From `backend/`, with Python 3.12. On Windows:
 
 ```
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.lock
+.venv\Scripts\python.exe -m pip install --only-binary :all: --require-hashes -r requirements.lock
 .venv\Scripts\python.exe scripts\init_dev.py
 .venv\Scripts\python.exe run_dev.py
 ```
@@ -33,6 +33,7 @@ ruff check .                      lint
 python tools/check_contract.py    the contract and its 60 sample files
 alembic check                     the models and the migrations agree
 python tools/make_erd.py --check  the diagram in database/erd is up to date
+python tools/make_lock.py --check requirements.lock matches what is installed
 python scripts/smoke.py 8000      the main flow against a running server
 ```
 
@@ -55,7 +56,7 @@ Every response in every test is also validated against the contract, and one tes
 | `app/services/` | `audit`, `consent`, `reports` (report rules), `storage` (image files and signed links), `worker` (takes queued analyses and runs the model), `inference/` (the model pipeline). |
 | `alembic/` | The migrations. See [`database/README.md`](../database/README.md). |
 | `tests/` | The tests. |
-| `tools/` | `check_contract`, `make_mocks`, `build_contract_html`, `make_erd`. |
+| `tools/` | `check_contract`, `make_mocks`, `build_contract_html`, `make_erd`, `make_lock`. |
 | `scripts/` | `init_dev`, `smoke`, `live_limits`. |
 
 ## What happens to an uploaded photograph
