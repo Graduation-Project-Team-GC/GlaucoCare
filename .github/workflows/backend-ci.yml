@@ -36,7 +36,7 @@ jobs:
 
       # Wheels only, and each file must match the SHA-256 recorded in requirements.lock.
       - name: Install the exact files that were tested
-        run: pip install --only-binary :all: --require-hashes -r requirements.lock
+        run: "pip install --only-binary :all: --require-hashes -r requirements.lock"
 
       - name: Lint
         run: ruff check .
