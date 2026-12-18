@@ -294,3 +294,59 @@ def test_audit_trail_of_a_scan(app, doctor, admin, consented, model):
 def test_model_info(doctor, model):
     info = doctor.get("/models/current", expect=200).json()
     assert info["name"] == "fake_model" and info["abstain_band"] == {"low": 0.4, "high": 0.6}
+
+
+# ---------- a server with no model installed ----------
+@pytest.fixture
+def no_model(app, tmp_path):
+    app.state.get_package = lambda: worker.get_package(str(tmp_path / "no-model-here"))
+
+
+def test_without_a_model_the_api_says_so(doctor, no_model):
+    assert doctor.get("/models/current", expect=503).json()["error"]["code"] == "model_unavailable"
+
+
+def test_without_a_model_an_analysis_fails_at_once_and_can_be_run_again(app, doctor, admin, consented, no_model):
+    body = upload(doctor, consented["id"]).json()                   # the photograph is still accepted and kept
+    assert worker.run_pending(app) == 1
+    failed = doctor.get(f"/analyses/{body['analysis']['id']}", expect=200)
+    result = failed.json()
+    assert "Retry-After" not in failed.headers                      # finished: the app stops polling
+    assert result["status"] == "failed" and result["model"] is None and result["completed_at"]
+    assert result["error"]["code"] == "model_unavailable"
+    assert doctor.get(f"/scans/{body['scan']['id']}", expect=200).json()["report"] is None     # no draft from a run that never happened
+    logs = admin.get(f"/audit-logs?patient_id={consented['id']}&page_size=100", expect=200).json()["items"]
+    run = next(e for e in logs if e["action"] == "analysis.run")
+    assert run["details"] == {"model_version": None, "status": "failed", "outcome": None, "reason": "model_unavailable"}
+
+    fake = FakeModel()                                              # a model is installed later
+    app.state.get_package = lambda: fake
+    again = doctor.post(f"/scans/{body['scan']['id']}/analyses", expect=202).json()
+    assert worker.run_pending(app) == 1
+    assert doctor.get(f"/analyses/{again['id']}", expect=200).json()["status"] == "completed"
+
+
+def test_withdrawn_consent_is_the_reason_given_even_without_a_model(app, doctor, consented, no_model):
+    body = upload(doctor, consented["id"]).json()
+    doctor.post(f"/patients/{consented['id']}/consents", json={"type": "ai_screening", "granted": False, "method": "paper"},
+                expect=201)
+    worker.run_pending(app)
+    assert doctor.get(f"/analyses/{body['analysis']['id']}", expect=200).json()["error"]["code"] == "consent_withdrawn"
+
+
+def test_a_damaged_model_package_counts_as_no_model(app, doctor, consented, tmp_path):
+    folder = tmp_path / "damaged-model"
+    folder.mkdir()
+    (folder / "model.json").write_text("{ this is not JSON", encoding="utf-8")
+    app.state.get_package = lambda: worker.get_package(str(folder))
+    assert doctor.get("/models/current", expect=503).json()["error"]["code"] == "model_unavailable"
+    body = upload(doctor, consented["id"]).json()
+    assert worker.run_pending(app) == 1
+    assert doctor.get(f"/analyses/{body['analysis']['id']}", expect=200).json()["error"]["code"] == "model_unavailable"
+
+
+def test_a_worker_with_no_model_and_nothing_to_do_logs_nothing(app, no_model, caplog):
+    with caplog.at_level("INFO"):
+        assert worker.run_pending(app) == 0
+        assert worker.run_pending(app) == 0
+    assert [r for r in caplog.records if r.name == worker.log.name] == []

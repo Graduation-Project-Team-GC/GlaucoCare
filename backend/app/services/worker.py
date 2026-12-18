@@ -20,7 +20,7 @@ from sqlalchemy import select, update
 from app.models import Analysis, Scan, utcnow
 from app.services import audit, reports
 from app.services.consent import has_active_consent
-from app.services.inference.engine import ModelPackage
+from app.services.inference.engine import ModelPackage, ModelPackageError
 
 log = logging.getLogger("glaucocare.worker")
 _packages: dict[str, ModelPackage] = {}
@@ -31,8 +31,15 @@ def get_package(folder: str) -> ModelPackage:
     """Load a model package once per process and reuse it."""
     with _lock:
         if folder not in _packages:
-            _packages[folder] = ModelPackage(folder)
-            _packages[folder].loaded_at = utcnow()
+            try:
+                package = ModelPackage(folder)
+            except ModelPackageError:
+                raise
+            except Exception as problem:
+                # A damaged file or a failing runtime: to a caller it is the same as no model at all.
+                raise ModelPackageError(f"the model package in {folder} could not be loaded") from problem
+            package.loaded_at = utcnow()
+            _packages[folder] = package
         return _packages[folder]
 
 
@@ -61,17 +68,26 @@ def claim(db) -> str | None:
 
 
 def process(db, storage, package, job_id: str) -> None:
+    """Run one claimed job. `package` is None when no model could be loaded."""
     row = db.get(Analysis, job_id)
     scan = db.get(Scan, row.scan_id)
-    row.model_name, row.model_version = package.name, package.version
+    if package is not None:
+        row.model_name, row.model_version = package.name, package.version
+    refusal = None
     if not has_active_consent(db, scan.patient_id):
-        # Consent was withdrawn while the job waited in the queue: the model is not run.
+        # Consent was withdrawn while the job waited in the queue: the model is not run. Checked first,
+        # because running it again later cannot help and the client must be told the real reason.
+        refusal = ("consent_withdrawn", "Consent for AI screening was withdrawn before the analysis ran.")
+    elif package is None:
+        # The job fails at once with a reason the client can show, instead of waiting in `processing`
+        # until the timeout. The photograph is kept, and the analysis can be asked for again later.
+        refusal = ("model_unavailable", "No model is installed on this server. Run the analysis again later.")
+    if refusal:
         row.status, row.completed_at = "failed", utcnow()
-        row.error_code = "consent_withdrawn"
-        row.error_message = "Consent for AI screening was withdrawn before the analysis ran."
+        row.error_code, row.error_message = refusal
         audit.record(db, None, "analysis.run", "analysis", row.id, scan.patient_id,
-                     {"model_version": package.version, "status": "failed", "outcome": None,
-                      "reason": "consent_withdrawn"}, organisation_id=scan.organisation_id)
+                     {"model_version": row.model_version, "status": "failed", "outcome": None, "reason": refusal[0]},
+                     organisation_id=scan.organisation_id)
         db.commit()
         return
     try:
@@ -106,13 +122,21 @@ def run_pending(app, limit: int = 100) -> int:
     """Process queued jobs until the queue is empty. Returns how many were processed."""
     settings = app.state.settings
     done = 0
+    package, looked = None, False
     with app.state.session_factory() as db:
         requeue_stale(db, settings)
         while done < limit:
             job_id = claim(db)
             if job_id is None:
                 break
-            process(db, app.state.storage, app.state.get_package(), job_id)
+            if not looked:
+                # Looked for only when there is a job, so a worker with no model and nothing to do stays quiet.
+                looked = True
+                try:
+                    package = app.state.get_package()
+                except ModelPackageError:
+                    log.exception("no usable model package: queued analyses fail with model_unavailable")
+            process(db, app.state.storage, package, job_id)
             done += 1
     return done
 
@@ -134,7 +158,10 @@ if __name__ == "__main__":
     from app.main import create_app
 
     application = create_app(Settings(inline_worker=False))
-    log.info("worker started, model %s", application.state.get_package().version)
+    try:
+        log.info("worker started, model %s", application.state.get_package().version)
+    except ModelPackageError as problem:
+        log.error("worker started without a model: %s", problem)
     try:
         run_forever(application, threading.Event())
     except KeyboardInterrupt:
