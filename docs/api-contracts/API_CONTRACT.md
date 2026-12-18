@@ -10,6 +10,7 @@ This is the agreement between the backend and the apps that talk to it (the mobi
 | `contract.html` | The same contract as a page you can open in a browser (needs internet to load its viewer). |
 | `mocks/*.json` | One sample file for each request and response. All data in them is invented. |
 | `API_CONTRACT.md` | This guide: the flows, the rules and the open questions. |
+| `BACKEND_GUIDE.md` | The short way in: how to run the server, all the APIs in one table, the workflow, and how to build on it. |
 
 Seven points are **assumptions** the backend side made because the project documents do not settle them. They are marked A1 to A7 and listed in section 7. Please confirm or correct each one.
 

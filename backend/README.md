@@ -2,6 +2,8 @@
 
 The API of the GlaucoCare platform, in FastAPI. It implements the contract in [`docs/api-contracts/`](../docs/api-contracts/): 32 operations, REST over JSON.
 
+**New here?** Start with the [backend guide](../docs/api-contracts/BACKEND_GUIDE.md): every API, who may call it, and the workflow from photograph to signed report.
+
 **Where it stands (16 December 2026).** Fundus only. A photograph can be uploaded, queued, checked for quality, analysed and explained with a heat map; a doctor reviews and signs the report; only then can the patient see it. There are 118 tests. With the model files all of them run; in CI, where the model files are absent, 105 pass and 13 are skipped, on SQLite and again on PostgreSQL. What is not built is listed under [Not built yet](#not-built-yet).
 
 **The model is a stand-in, not the project's model.** It is an EfficientNet-B0 used to prove the pipeline end to end. At its threshold it finds 47% of the glaucoma photographs in its own test set. Do not show its results as the project's results. It is replaced when the Fundus track delivers a model.
@@ -30,7 +32,7 @@ The model files (27 MB) are not kept in git. Without them the API starts and eve
 ```
 python -m pytest                  118 tests
 ruff check .                      lint
-python tools/check_contract.py    the contract and its 60 sample files
+python tools/check_contract.py    the contract and its 61 sample files
 alembic check                     the models and the migrations agree
 python tools/make_erd.py --check  the diagram in database/erd is up to date
 python tools/make_lock.py --check requirements.lock matches what is installed
